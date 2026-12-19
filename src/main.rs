@@ -3,9 +3,11 @@ mod schedule;
 mod secret;
 mod store;
 
+use std::io;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory as _, Parser, Subcommand};
+use clap_complete::Shell;
 use inquire::InquireError;
 use jiff::ZonedDateTime;
 
@@ -14,6 +16,9 @@ use crate::store::State;
 #[derive(Parser)]
 #[command(version, about = "Practice passwords with spaced repetition")]
 struct Cli {
+	#[arg(long, value_name = "SHELL", help = "Print a completion script for the given shell to stdout")]
+	completions: Option<Shell>,
+
 	#[command(subcommand)]
 	command: Option<Command>,
 }
@@ -48,6 +53,13 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli) -> anyhow::Result<()> {
+	if let Some(shell) = cli.completions {
+		let mut command = Cli::command();
+		let name = command.get_name().to_owned();
+		clap_complete::generate(shell, &mut command, name, &mut io::stdout());
+		return Ok(());
+	}
+
 	let today = ZonedDateTime::now().date();
 	let mut state = State::load()?;
 	match cli.command.unwrap_or(Command::Drill) {
