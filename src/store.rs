@@ -1,4 +1,5 @@
 use std::{
+	env,
 	fs::{self, OpenOptions},
 	io::{ErrorKind, Write as _},
 	os::unix::fs::OpenOptionsExt as _,
@@ -8,6 +9,8 @@ use std::{
 use anyhow::Context as _;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
+
+const PATH_ENV: &str = "PWDRILL_STATE";
 
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct State {
@@ -60,5 +63,8 @@ impl State {
 }
 
 fn path() -> anyhow::Result<PathBuf> {
+	if let Some(path) = env::var_os(PATH_ENV).filter(|path| !path.is_empty()) {
+		return Ok(PathBuf::from(path));
+	}
 	Ok(dirs::data_dir().context("no data directory for this user")?.join("pwdrill").join("state.json"))
 }

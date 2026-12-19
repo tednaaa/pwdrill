@@ -8,16 +8,17 @@
 ## Run
 
 ```sh
+export PWDRILL_STATE=/tmp/pwdrill.json
 cargo run -- create
 cargo run -- list
 cargo run
 ```
 
-> Every command reads and writes your real state file: `~/.local/share/pwdrill/state.json` on Linux, `~/Library/Application Support/pwdrill/state.json` on macOS.
+> Without `PWDRILL_STATE` every command reads and writes your real state file: `~/.local/share/pwdrill/state.json` on Linux, `~/Library/Application Support/pwdrill/state.json` on macOS.
 
 ### Make a password due
 
-- Set its `next_due` in `state.json` to a past date, then run `cargo run`.
+- Set its `next_due` in the state file to a past date, then run `cargo run`.
 
 ### Try the current main on macOS
 
