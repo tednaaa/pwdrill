@@ -2,6 +2,7 @@ mod commands;
 mod schedule;
 mod secret;
 mod store;
+mod watch;
 
 use std::io;
 use std::process::ExitCode;
@@ -12,6 +13,7 @@ use inquire::InquireError;
 use jiff::ZonedDateTime;
 
 use crate::store::State;
+use crate::watch::Format;
 
 #[derive(Parser)]
 #[command(version, about = "Practice passwords with spaced repetition")]
@@ -35,6 +37,11 @@ enum Command {
 	Due,
 	#[command(about = "Stop practicing a password")]
 	Remove { label: String },
+	#[command(about = "Keep printing the due passwords for a status bar, a line per change")]
+	Watch {
+		#[arg(long, value_enum)]
+		format: Format,
+	},
 }
 
 fn main() -> ExitCode {
@@ -60,9 +67,14 @@ fn run(cli: Cli) -> anyhow::Result<()> {
 		return Ok(());
 	}
 
+	let command = cli.command.unwrap_or(Command::Drill);
+	if let Command::Watch { format } = command {
+		return watch::watch(format);
+	}
+
 	let today = ZonedDateTime::now().date();
 	let mut state = State::load()?;
-	match cli.command.unwrap_or(Command::Drill) {
+	match command {
 		Command::Drill => commands::drill(&mut state, today),
 		Command::Create => commands::create(&mut state, today),
 		Command::List => commands::list(&state, today),
@@ -71,5 +83,6 @@ fn run(cli: Cli) -> anyhow::Result<()> {
 			Ok(())
 		},
 		Command::Remove { label } => commands::remove(&mut state, &label),
+		Command::Watch { .. } => Ok(()),
 	}
 }

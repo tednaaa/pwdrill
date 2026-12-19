@@ -34,6 +34,10 @@ impl Entry {
 }
 
 impl State {
+	pub(crate) fn due_labels(&self, today: Date) -> Vec<&str> {
+		self.entries.iter().filter(|entry| entry.is_due(today)).map(|entry| entry.label.as_str()).collect()
+	}
+
 	pub(crate) fn load() -> anyhow::Result<Self> {
 		let path = path()?;
 		match fs::read_to_string(&path) {
@@ -62,7 +66,7 @@ impl State {
 	}
 }
 
-fn path() -> anyhow::Result<PathBuf> {
+pub(crate) fn path() -> anyhow::Result<PathBuf> {
 	if let Some(path) = env::var_os(PATH_ENV).filter(|path| !path.is_empty()) {
 		return Ok(PathBuf::from(path));
 	}

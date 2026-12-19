@@ -134,8 +134,7 @@ pub(crate) fn list(state: &State, today: Date) -> anyhow::Result<()> {
 }
 
 pub(crate) fn due(state: &State, today: Date) {
-	let labels: Vec<&str> =
-		state.entries.iter().filter(|entry| entry.is_due(today)).map(|entry| entry.label.as_str()).collect();
+	let labels = state.due_labels(today);
 	if !labels.is_empty() {
 		println!("{} due: {}", labels.len(), labels.join(", "));
 	}
