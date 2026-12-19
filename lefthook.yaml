@@ -1,0 +1,17 @@
+glob_matcher: doublestar
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: clippy
+      glob: "{src/**/*.rs,Cargo.toml,Cargo.lock,.clippy.toml}"
+      run: cargo clippy --all-targets --all-features -- -D warnings
+
+    - name: tests
+      glob: "src/**/*.rs"
+      run: cargo test
+
+    - name: fmt
+      glob: "src/**/*.rs"
+      run: cargo fmt -- {staged_files}
+      stage_fixed: true

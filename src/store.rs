@@ -1,0 +1,64 @@
+use std::{
+	fs::{self, OpenOptions},
+	io::{ErrorKind, Write as _},
+	os::unix::fs::OpenOptionsExt as _,
+	path::PathBuf,
+};
+
+use anyhow::Context as _;
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+#[derive(Default, Serialize, Deserialize)]
+pub(crate) struct State {
+	pub(crate) entries: Vec<Entry>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Entry {
+	pub(crate) label: String,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub(crate) login_hash: Option<String>,
+	pub(crate) password_hash: String,
+	pub(crate) step: usize,
+	pub(crate) next_due: Date,
+}
+
+impl Entry {
+	pub(crate) fn is_due(&self, today: Date) -> bool {
+		self.next_due <= today
+	}
+}
+
+impl State {
+	pub(crate) fn load() -> anyhow::Result<Self> {
+		let path = path()?;
+		match fs::read_to_string(&path) {
+			Ok(json) => serde_json::from_str(&json).with_context(|| format!("parsing {}", path.display())),
+			Err(e) if e.kind() == ErrorKind::NotFound => Ok(Self::default()),
+			Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
+		}
+	}
+
+	pub(crate) fn save(&self) -> anyhow::Result<()> {
+		let path = path()?;
+		if let Some(dir) = path.parent() {
+			fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+		}
+		let draft = path.with_extension("json.draft");
+		let mut file = OpenOptions::new()
+			.write(true)
+			.create(true)
+			.truncate(true)
+			.mode(0o600)
+			.open(&draft)
+			.with_context(|| format!("writing {}", draft.display()))?;
+		file.write_all(serde_json::to_string_pretty(self)?.as_bytes())?;
+		file.sync_all()?;
+		fs::rename(&draft, &path).with_context(|| format!("replacing {}", path.display()))
+	}
+}
+
+fn path() -> anyhow::Result<PathBuf> {
+	Ok(dirs::data_dir().context("no data directory for this user")?.join("pwdrill").join("state.json"))
+}
