@@ -19,7 +19,7 @@ No package yet: on NixOS I build it in my own configuration.
 
 ## Waybar
 
-A module that shows how many passwords are due and hides when none are:
+A module that shows how many passwords are due, hides when none are, and opens the practice in a terminal window on click:
 
 ```jsonc
 "custom/pwdrill": {
@@ -27,7 +27,8 @@ A module that shows how many passwords are due and hides when none are:
   "return-type": "json",
   "hide-empty-text": true,
   "format": "🔑 {}",
+  "on-click": "footclient --no-wait --app-id=pwdrill pwdrill drill --wait",
 },
 ```
 
-Add `"custom/pwdrill"` to one of the bar's module lists.
+Add `"custom/pwdrill"` to one of the bar's module lists. The click requires a running `foot --server`. The `pwdrill` app id lets a window rule make it float.

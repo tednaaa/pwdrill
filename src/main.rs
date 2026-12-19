@@ -4,7 +4,7 @@ mod secret;
 mod store;
 mod watch;
 
-use std::io;
+use std::io::{self, Write as _};
 use std::process::ExitCode;
 
 use clap::{CommandFactory as _, Parser, Subcommand};
@@ -28,7 +28,10 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
 	#[command(about = "Practice every password that is due (default)")]
-	Drill,
+	Drill {
+		#[arg(long, help = "Wait for Enter before exiting, for a terminal window opened just for the practice")]
+		wait: bool,
+	},
 	#[command(about = "Add a password to practice")]
 	Create,
 	#[command(about = "Show passwords and when they are due")]
@@ -45,18 +48,33 @@ enum Command {
 }
 
 fn main() -> ExitCode {
-	match run(Cli::parse()) {
+	let cli = Cli::parse();
+	let wait = matches!(cli.command, Some(Command::Drill { wait: true }));
+
+	let code = match run(cli) {
 		Ok(()) => ExitCode::SUCCESS,
 		Err(error)
 			if matches!(error.downcast_ref(), Some(InquireError::OperationCanceled | InquireError::OperationInterrupted)) =>
 		{
-			ExitCode::SUCCESS
+			return ExitCode::SUCCESS;
 		},
 		Err(error) => {
 			eprintln!("error: {error:#}");
 			ExitCode::FAILURE
 		},
+	};
+
+	if wait && wait_for_enter().is_err() {
+		return ExitCode::FAILURE;
 	}
+	code
+}
+
+fn wait_for_enter() -> io::Result<()> {
+	print!("\nPress Enter to close");
+	io::stdout().flush()?;
+	io::stdin().read_line(&mut String::new())?;
+	Ok(())
 }
 
 fn run(cli: Cli) -> anyhow::Result<()> {
@@ -67,7 +85,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
 		return Ok(());
 	}
 
-	let command = cli.command.unwrap_or(Command::Drill);
+	let command = cli.command.unwrap_or(Command::Drill { wait: false });
 	if let Command::Watch { format } = command {
 		return watch::watch(format);
 	}
@@ -75,7 +93,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
 	let today = ZonedDateTime::now().date();
 	let mut state = State::load()?;
 	match command {
-		Command::Drill => commands::drill(&mut state, today),
+		Command::Drill { .. } => commands::drill(&mut state, today),
 		Command::Create => commands::create(&mut state, today),
 		Command::List => commands::list(&state, today),
 		Command::Due => {
