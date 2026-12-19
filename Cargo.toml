@@ -3,6 +3,9 @@ name = "pwdrill"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.99.1"
+description = "Practice passwords with spaced repetition"
+license = "GPL-3.0-only"
+repository = "https://github.com/tednaaa/pwdrill"
 publish = false
 
 [lints.rust]
