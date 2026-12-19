@@ -1,12 +1,12 @@
 use std::{
 	env,
-	fs::{self, OpenOptions},
+	fs::{self, File, OpenOptions, TryLockError},
 	io::{ErrorKind, Write as _},
 	os::unix::fs::OpenOptionsExt as _,
 	path::PathBuf,
 };
 
-use anyhow::Context as _;
+use anyhow::{Context as _, bail};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
@@ -63,6 +63,19 @@ impl State {
 		file.write_all(serde_json::to_string_pretty(self)?.as_bytes())?;
 		file.sync_all()?;
 		fs::rename(&draft, &path).with_context(|| format!("replacing {}", path.display()))
+	}
+}
+
+pub(crate) fn lock() -> anyhow::Result<File> {
+	let path = path()?.with_extension("lock");
+	if let Some(dir) = path.parent() {
+		fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+	}
+	let file = File::create(&path).with_context(|| format!("opening {}", path.display()))?;
+	match file.try_lock() {
+		Ok(()) => Ok(file),
+		Err(TryLockError::WouldBlock) => bail!("pwdrill is already open in another window"),
+		Err(TryLockError::Error(error)) => Err(error).with_context(|| format!("locking {}", path.display())),
 	}
 }
 

@@ -90,6 +90,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
 		return watch::watch(format);
 	}
 
+	let _lock = matches!(command, Command::Drill { .. } | Command::Create).then(store::lock).transpose()?;
 	let today = ZonedDateTime::now().date();
 	let mut state = State::load()?;
 	match command {
