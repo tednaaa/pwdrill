@@ -32,3 +32,14 @@ A module that shows how many passwords are due, hides when none are, and opens t
 ```
 
 Add `"custom/pwdrill"` to one of the bar's module lists. The click requires a running `foot --server`. The `pwdrill` app id lets a window rule make it float.
+
+## SwiftBar
+
+A macOS menu bar item with the count of due passwords. Its menu practices and adds passwords in system dialogs, no terminal needed.
+
+```sh
+brew install --cask swiftbar
+ln -s "$(brew --prefix pwdrill)/share/pwdrill/pwdrill.sh" <SwiftBar plugin folder>
+```
+
+SwiftBar asks for the plugin folder on first launch. Restart SwiftBar after `brew upgrade pwdrill`.

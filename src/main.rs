@@ -2,6 +2,7 @@ mod commands;
 mod schedule;
 mod secret;
 mod store;
+mod ui;
 mod watch;
 
 use std::io::{self, Write as _};
@@ -9,10 +10,10 @@ use std::process::ExitCode;
 
 use clap::{CommandFactory as _, Parser, Subcommand};
 use clap_complete::Shell;
-use inquire::InquireError;
 use jiff::ZonedDateTime;
 
 use crate::store::State;
+use crate::ui::{Canceled, Dialog, Terminal, Ui};
 use crate::watch::Format;
 
 #[derive(Parser)]
@@ -31,9 +32,14 @@ enum Command {
 	Drill {
 		#[arg(long, help = "Wait for Enter before exiting, for a terminal window opened just for the practice")]
 		wait: bool,
+		#[arg(long, conflicts_with = "wait", help = "Ask in macOS dialogs instead of the terminal")]
+		dialog: bool,
 	},
 	#[command(about = "Add a password to practice")]
-	Create,
+	Create {
+		#[arg(long, help = "Ask in macOS dialogs instead of the terminal")]
+		dialog: bool,
+	},
 	#[command(about = "Show passwords and when they are due")]
 	List,
 	#[command(about = "Print the passwords due today, nothing when none")]
@@ -49,14 +55,17 @@ enum Command {
 
 fn main() -> ExitCode {
 	let cli = Cli::parse();
-	let wait = matches!(cli.command, Some(Command::Drill { wait: true }));
+	let wait = matches!(cli.command, Some(Command::Drill { wait: true, .. }));
+	let dialog = matches!(cli.command, Some(Command::Drill { dialog: true, .. } | Command::Create { dialog: true }));
 
 	let code = match run(cli) {
 		Ok(()) => ExitCode::SUCCESS,
-		Err(error)
-			if matches!(error.downcast_ref(), Some(InquireError::OperationCanceled | InquireError::OperationInterrupted)) =>
-		{
-			return ExitCode::SUCCESS;
+		Err(error) if error.is::<Canceled>() => return ExitCode::SUCCESS,
+		Err(error) if dialog => {
+			if Dialog::alert(&format!("{error:#}")).is_err() {
+				eprintln!("error: {error:#}");
+			}
+			ExitCode::FAILURE
 		},
 		Err(error) => {
 			eprintln!("error: {error:#}");
@@ -85,17 +94,17 @@ fn run(cli: Cli) -> anyhow::Result<()> {
 		return Ok(());
 	}
 
-	let command = cli.command.unwrap_or(Command::Drill { wait: false });
+	let command = cli.command.unwrap_or(Command::Drill { wait: false, dialog: false });
 	if let Command::Watch { format } = command {
 		return watch::watch(format);
 	}
 
-	let _lock = matches!(command, Command::Drill { .. } | Command::Create).then(store::lock).transpose()?;
+	let _lock = matches!(command, Command::Drill { .. } | Command::Create { .. }).then(store::lock).transpose()?;
 	let today = ZonedDateTime::now().date();
 	let mut state = State::load()?;
 	match command {
-		Command::Drill { .. } => commands::drill(&mut state, today),
-		Command::Create => commands::create(&mut state, today),
+		Command::Drill { dialog, .. } => commands::drill(ui(dialog).as_mut(), &mut state, today),
+		Command::Create { dialog } => commands::create(ui(dialog).as_mut(), &mut state, today),
 		Command::List => commands::list(&state, today),
 		Command::Due => {
 			commands::due(&state, today);
@@ -104,4 +113,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
 		Command::Remove { label } => commands::remove(&mut state, &label),
 		Command::Watch { .. } => Ok(()),
 	}
+}
+
+fn ui(dialog: bool) -> Box<dyn Ui> {
+	if dialog { Box::new(Dialog::default()) } else { Box::new(Terminal) }
 }

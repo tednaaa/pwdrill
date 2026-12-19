@@ -12,6 +12,17 @@ class Pwdrill < Formula
   def install
     system "cargo", "install", *std_cargo_args
     generate_completions_from_executable(bin/"pwdrill", "--completions")
+
+    (pkgshare/"pwdrill.sh").write <<~SH
+      #!/bin/bash
+      # <swiftbar.type>streamable</swiftbar.type>
+      # <swiftbar.hideAbout>true</swiftbar.hideAbout>
+      # <swiftbar.hideRunInTerminal>true</swiftbar.hideRunInTerminal>
+      # <swiftbar.hideLastUpdated>true</swiftbar.hideLastUpdated>
+      # <swiftbar.hideDisablePlugin>true</swiftbar.hideDisablePlugin>
+      exec "#{opt_bin}/pwdrill" watch --format swiftbar
+    SH
+    chmod 0755, pkgshare/"pwdrill.sh"
   end
 
   test do

@@ -1,11 +1,12 @@
 use anyhow::bail;
-use inquire::{Confirm, Password, PasswordDisplayMode, Text, validator::Validation};
+use inquire::Confirm;
 use jiff::civil::Date;
 
 use crate::{
 	schedule::{self, Outcome},
 	secret,
 	store::{Entry, State},
+	ui::{self, Ui},
 };
 
 const REPEATS_AFTER_CREATE: usize = 3;
@@ -35,34 +36,31 @@ impl Check {
 	}
 }
 
-pub(crate) fn create(state: &mut State, today: Date) -> anyhow::Result<()> {
-	let taken: Vec<String> = state.entries.iter().map(|entry| entry.label.clone()).collect();
-	let label = Text::new("Label:")
-		.with_validator(move |input: &str| {
-			let label = input.trim();
-			Ok(if label.is_empty() {
-				Validation::Invalid("Label is required".into())
-			} else if taken.iter().any(|taken| taken == label) {
-				Validation::Invalid("Label already exists".into())
-			} else {
-				Validation::Valid
-			})
-		})
-		.prompt()?
-		.trim()
-		.to_owned();
-	let login = Text::new("Login:").with_help_message("Leave empty to practice the password only").prompt()?;
-	let login = Some(login).filter(|login| !login.is_empty());
-	let password = Password::new("Password:")
-		.with_display_mode(PasswordDisplayMode::Masked)
-		.with_custom_confirmation_message("Confirm:")
-		.with_validator(|input: &str| {
-			Ok(if input.is_empty() { Validation::Invalid("Password is required".into()) } else { Validation::Valid })
-		})
-		.prompt()?;
+pub(crate) fn create(ui: &mut dyn Ui, state: &mut State, today: Date) -> anyhow::Result<()> {
+	let label = loop {
+		let label = ui.text("Label:")?.trim().to_owned();
+		if label.is_empty() {
+			ui.say("Label is required");
+		} else if state.entries.iter().any(|entry| entry.label == label) {
+			ui.say("Label already exists");
+		} else {
+			break label;
+		}
+	};
+	let login = Some(ui.text("Login, leave empty to practice the password only:")?).filter(|login| !login.is_empty());
+	let password = loop {
+		let password = ui.secret("Password:")?;
+		if password.is_empty() {
+			ui.say("Password is required");
+		} else if ui.secret("Password again:")? == password {
+			break password;
+		} else {
+			ui.say("Passwords don't match");
+		}
+	};
 
-	println!("Type it {REPEATS_AFTER_CREATE} times in a row");
-	repeat(&label, login.is_some(), REPEATS_AFTER_CREATE, |answer| Check {
+	ui.say(&format!("Type it {REPEATS_AFTER_CREATE} times in a row"));
+	repeat(ui, &label, login.is_some(), REPEATS_AFTER_CREATE, |answer| Check {
 		login: login.as_ref().map(|login| answer.login.as_ref() == Some(login)),
 		password: answer.password == password,
 	})?;
@@ -76,24 +74,24 @@ pub(crate) fn create(state: &mut State, today: Date) -> anyhow::Result<()> {
 		next_due,
 	});
 	state.save()?;
-	println!("✓ saved \"{label}\", first practice on {next_due}");
-	Ok(())
+	ui.say(&format!("✓ saved \"{label}\", first practice on {next_due}"));
+	ui.finish()
 }
 
-pub(crate) fn drill(state: &mut State, today: Date) -> anyhow::Result<()> {
+pub(crate) fn drill(ui: &mut dyn Ui, state: &mut State, today: Date) -> anyhow::Result<()> {
 	let due: Vec<usize> =
 		state.entries.iter().enumerate().filter(|(_, entry)| entry.is_due(today)).map(|(index, _)| index).collect();
 	if due.is_empty() {
-		println!("Nothing to practice today");
-		return Ok(());
+		ui.say("Nothing to practice today");
+		return ui.finish();
 	}
 
 	for index in due {
 		let entry = &state.entries[index];
 		let label = entry.label.clone();
 		let with_login = entry.login_hash.is_some();
-		let check = ask(&label, with_login).map(|answer| verify(entry, &answer))?;
-		println!("{}", check.summary());
+		let check = ask(ui, &label, with_login).map(|answer| verify(entry, &answer))?;
+		ui.say(&check.summary());
 
 		let outcome = if check.passed() { Outcome::Recalled } else { Outcome::Forgot };
 		let entry = &mut state.entries[index];
@@ -103,13 +101,13 @@ pub(crate) fn drill(state: &mut State, today: Date) -> anyhow::Result<()> {
 		state.save()?;
 
 		if outcome == Outcome::Forgot {
-			println!("Type it {REPEATS_AFTER_FORGET} times in a row");
+			ui.say(&format!("Type it {REPEATS_AFTER_FORGET} times in a row"));
 			let entry = &state.entries[index];
-			repeat(&label, with_login, REPEATS_AFTER_FORGET, |answer| verify(entry, answer))?;
+			repeat(ui, &label, with_login, REPEATS_AFTER_FORGET, |answer| verify(entry, answer))?;
 		}
-		println!("next on {next_due}\n");
+		ui.say(&format!("{label}: next on {next_due}"));
 	}
-	Ok(())
+	ui.finish()
 }
 
 pub(crate) fn list(state: &State, today: Date) -> anyhow::Result<()> {
@@ -144,19 +142,16 @@ pub(crate) fn remove(state: &mut State, label: &str) -> anyhow::Result<()> {
 	let Some(index) = state.entries.iter().position(|entry| entry.label == label) else {
 		bail!("no password labeled \"{label}\"");
 	};
-	if Confirm::new(&format!("Remove \"{label}\"?")).with_default(false).prompt()? {
+	if Confirm::new(&format!("Remove \"{label}\"?")).with_default(false).prompt().map_err(ui::from_inquire)? {
 		state.entries.remove(index);
 		state.save()?;
 	}
 	Ok(())
 }
 
-fn ask(label: &str, with_login: bool) -> anyhow::Result<Answer> {
-	let login = with_login.then(|| Text::new(&format!("{label} · login:")).prompt()).transpose()?;
-	let password = Password::new(&format!("{label} · password:"))
-		.with_display_mode(PasswordDisplayMode::Masked)
-		.without_confirmation()
-		.prompt()?;
+fn ask(ui: &mut dyn Ui, label: &str, with_login: bool) -> anyhow::Result<Answer> {
+	let login = with_login.then(|| ui.text(&format!("{label} · login:"))).transpose()?;
+	let password = ui.secret(&format!("{label} · password:"))?;
 	Ok(Answer { login, password })
 }
 
@@ -170,12 +165,18 @@ fn verify(entry: &Entry, answer: &Answer) -> Check {
 	}
 }
 
-fn repeat(label: &str, with_login: bool, times: usize, check: impl Fn(&Answer) -> Check) -> anyhow::Result<()> {
+fn repeat(
+	ui: &mut dyn Ui,
+	label: &str,
+	with_login: bool,
+	times: usize,
+	check: impl Fn(&Answer) -> Check,
+) -> anyhow::Result<()> {
 	let mut streak = 0;
 	while streak < times {
-		let result = check(&ask(label, with_login)?);
+		let result = check(&ask(ui, label, with_login)?);
 		streak = if result.passed() { streak + 1 } else { 0 };
-		println!("{}  {streak}/{times}", result.summary());
+		ui.say(&format!("{}  {streak}/{times}", result.summary()));
 	}
 	Ok(())
 }
