@@ -2,8 +2,8 @@ class Pwdrill < Formula
   desc "Practice passwords with spaced repetition"
   homepage "https://github.com/tednaaa/pwdrill"
   url "https://github.com/tednaaa/pwdrill.git",
-      tag:      "v0.1.0",
-      revision: "5f7f552ac69c37088eccea4e6fb8a9107dcf52db"
+      tag:      "v0.1.1",
+      revision: "7370fb84458627068379b1d3e1a8d6299ccb7f45"
   license "GPL-3.0-only"
   head "https://github.com/tednaaa/pwdrill.git", branch: "main"
 
