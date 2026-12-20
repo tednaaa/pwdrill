@@ -1,14 +1,14 @@
 use std::{
 	env, fs,
-	path::PathBuf,
-	sync::mpsc::{self, RecvTimeoutError},
+	path::{Path, PathBuf},
+	sync::mpsc::{self, RecvTimeoutError, Sender},
 	time::Duration,
 };
 
 use anyhow::{Context as _, bail};
 use clap::ValueEnum;
 use jiff::ZonedDateTime;
-use notify::{RecursiveMode, Watcher as _};
+use notify::{Event, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher as _};
 use serde_json::json;
 
 use crate::store::{self, State};
@@ -29,8 +29,7 @@ pub(crate) fn watch(format: Format) -> anyhow::Result<()> {
 	let executable = executable()?;
 
 	let (sender, receiver) = mpsc::channel();
-	let mut watcher = notify::recommended_watcher(sender)?;
-	watcher.watch(directory, RecursiveMode::NonRecursive)?;
+	let _watcher = watcher(sender, directory)?;
 
 	let mut shown = None;
 	loop {
@@ -44,10 +43,17 @@ pub(crate) fn watch(format: Format) -> anyhow::Result<()> {
 		}
 
 		match receiver.recv_timeout(DATE_RECHECK) {
-			Ok(_) | Err(RecvTimeoutError::Timeout) => {},
+			Ok(_) | Err(RecvTimeoutError::Timeout) => receiver.try_iter().for_each(drop),
 			Err(RecvTimeoutError::Disconnected) => bail!("stopped watching {}", directory.display()),
 		}
 	}
+}
+
+fn watcher(sender: Sender<notify::Result<Event>>, directory: &Path) -> notify::Result<RecommendedWatcher> {
+	let config = notify::Config::default().with_event_kinds(EventKindMask::CORE);
+	let mut watcher = RecommendedWatcher::new(sender, config)?;
+	watcher.watch(directory, RecursiveMode::NonRecursive)?;
+	Ok(watcher)
 }
 
 fn executable() -> anyhow::Result<String> {
@@ -95,6 +101,23 @@ mod tests {
 	use super::*;
 
 	const EXECUTABLE: &str = "/usr/bin/pwdrill";
+
+	#[test]
+	fn reading_the_state_file_does_not_wake_the_watcher() -> anyhow::Result<()> {
+		let directory = env::temp_dir().join(format!("pwdrill-watch-{}", std::process::id()));
+		fs::create_dir_all(&directory)?;
+		let file = directory.join("state.json");
+		fs::write(&file, "{}")?;
+		let (sender, receiver) = mpsc::channel();
+		let _watcher = watcher(sender, &directory)?;
+
+		fs::read_to_string(&file)?;
+		let woke = receiver.recv_timeout(Duration::from_millis(200)).is_ok();
+
+		fs::remove_dir_all(&directory)?;
+		assert!(!woke);
+		Ok(())
+	}
 
 	#[test]
 	fn waybar_shows_the_due_count_with_labels_in_the_tooltip() {
