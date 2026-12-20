@@ -13,7 +13,7 @@ use serde_json::json;
 
 use crate::store::{self, State};
 
-const DATE_RECHECK: Duration = Duration::from_hours(1);
+const MAX_DATE_RECHECK: Duration = Duration::from_hours(1);
 const SWIFTBAR_RESET: &str = "~~~";
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -42,11 +42,20 @@ pub(crate) fn watch(format: Format) -> anyhow::Result<()> {
 			shown = Some(output);
 		}
 
-		match receiver.recv_timeout(DATE_RECHECK) {
+		match receiver.recv_timeout(date_recheck(&ZonedDateTime::now())) {
 			Ok(_) | Err(RecvTimeoutError::Timeout) => receiver.try_iter().for_each(drop),
 			Err(RecvTimeoutError::Disconnected) => bail!("stopped watching {}", directory.display()),
 		}
 	}
+}
+
+fn date_recheck(now: &ZonedDateTime) -> Duration {
+	now
+		.tomorrow()
+		.and_then(|tomorrow| tomorrow.start_of_day())
+		.ok()
+		.and_then(|midnight| Duration::try_from(now.duration_until(&midnight)).ok())
+		.map_or(MAX_DATE_RECHECK, |until_midnight| until_midnight.min(MAX_DATE_RECHECK))
 }
 
 fn watcher(sender: Sender<notify::Result<Event>>, directory: &Path) -> notify::Result<RecommendedWatcher> {
@@ -98,9 +107,25 @@ fn render_error(format: Format, error: &anyhow::Error) -> String {
 
 #[cfg(test)]
 mod tests {
+	use jiff::{civil::date, tz::TimeZone};
+
 	use super::*;
 
 	const EXECUTABLE: &str = "/usr/bin/pwdrill";
+
+	#[test]
+	fn date_is_rechecked_at_midnight_when_it_is_less_than_an_hour_away() -> anyhow::Result<()> {
+		let now = date(2026, 12, 20).at(23, 40, 0, 0).to_zoned_datetime(TimeZone::UTC)?;
+		assert_eq!(date_recheck(&now), Duration::from_mins(20));
+		Ok(())
+	}
+
+	#[test]
+	fn date_is_rechecked_within_an_hour_during_the_day() -> anyhow::Result<()> {
+		let now = date(2026, 12, 20).at(10, 0, 0, 0).to_zoned_datetime(TimeZone::UTC)?;
+		assert_eq!(date_recheck(&now), MAX_DATE_RECHECK);
+		Ok(())
+	}
 
 	#[test]
 	fn reading_the_state_file_does_not_wake_the_watcher() -> anyhow::Result<()> {
