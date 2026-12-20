@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.1 (2026-12-20)
+
+- feat(watch): show due passwords at midnight [`12e54eaf`](https://github.com/tednaaa/pwdrill/commit/12e54eaf81b40de89a8e0414220a4bc70616c5eb)
+- fix(watch): ignore state file reads [`2df7b58c`](https://github.com/tednaaa/pwdrill/commit/2df7b58c9366758e6eac6ed516d99cbe8c77040b)
+
 ## v0.1.0 (2026-12-19)
 
 - feat: practice from the macOS menu bar [`8a30daa7`](https://github.com/tednaaa/pwdrill/commit/8a30daa78919aff049ffc1a652727c61f06a0edd)
