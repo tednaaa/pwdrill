@@ -4,7 +4,7 @@ use jiff::civil::Date;
 
 use crate::{
 	schedule::{self, Outcome},
-	secret,
+	secret::Hash,
 	store::{Entry, State},
 	ui::{self, Ui},
 };
@@ -68,8 +68,8 @@ pub(crate) fn create(ui: &mut dyn Ui, state: &mut State, today: Date) -> anyhow:
 	let next_due = schedule::due_after(0, today)?;
 	state.entries.push(Entry {
 		label: label.clone(),
-		login_hash: login.as_deref().map(secret::hash).transpose()?,
-		password_hash: secret::hash(&password)?,
+		login_hash: login.as_deref().map(Hash::new).transpose()?,
+		password_hash: Hash::new(&password)?,
 		step: 0,
 		next_due,
 	});
@@ -157,11 +157,8 @@ fn ask(ui: &mut dyn Ui, label: &str, with_login: bool) -> anyhow::Result<Answer>
 
 fn verify(entry: &Entry, answer: &Answer) -> Check {
 	Check {
-		login: entry
-			.login_hash
-			.as_deref()
-			.map(|hash| answer.login.as_deref().is_some_and(|login| secret::matches(login, hash))),
-		password: secret::matches(&answer.password, &entry.password_hash),
+		login: entry.login_hash.as_ref().map(|hash| answer.login.as_deref().is_some_and(|login| hash.matches(login))),
+		password: entry.password_hash.matches(&answer.password),
 	}
 }
 

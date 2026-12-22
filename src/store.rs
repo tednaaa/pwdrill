@@ -10,6 +10,8 @@ use anyhow::{Context as _, bail};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
+use crate::secret::Hash;
+
 const PATH_ENV: &str = "PWDRILL_STATE";
 
 #[derive(Default, Serialize, Deserialize)]
@@ -21,8 +23,8 @@ pub(crate) struct State {
 pub(crate) struct Entry {
 	pub(crate) label: String,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
-	pub(crate) login_hash: Option<String>,
-	pub(crate) password_hash: String,
+	pub(crate) login_hash: Option<Hash>,
+	pub(crate) password_hash: Hash,
 	pub(crate) step: usize,
 	pub(crate) next_due: Date,
 }
