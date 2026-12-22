@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.0 (2026-12-22)
+
+- feat(secret): keep only 24 bits of hashes [`6d4a587f`](https://github.com/tednaaa/pwdrill/commit/6d4a587fb01bc165a031af6bbb9e89c753d7123f)
+
 ## v0.1.1 (2026-12-20)
 
 - feat(watch): show due passwords at midnight [`12e54eaf`](https://github.com/tednaaa/pwdrill/commit/12e54eaf81b40de89a8e0414220a4bc70616c5eb)
